@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dashboard Admin - Codenesia</title>
+    
+    <!-- Favicon -->
+    <link rel="icon" type="image/png" href="img/codenesia.png">
+    
+    <!-- Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    
+    <!-- AOS CSS -->
+    <link href="https://unpkg.com/aos@2.3.1/dist/aos.css" rel="stylesheet">
+    
+    <!-- Custom CSS -->
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <!-- Navigation -->
+    <nav>
+        <div class="nav-container">
+            <a href="/" class="logo">
+                <img src="img/codenesia.png" alt="Codenesia Logo">
+            </a>
+            <div class="nav-links">
+                <span id="adminName" class="admin-name"></span>
+                <button id="logoutBtn" class="nav-login" onclick="window.codenesia.logoutUser()">Logout</button>
+            </div>
+        </div>
+    </nav>
+
+    <!-- Dashboard Content -->
+    <div class="dashboard-container">
+        <div class="dashboard-header">
+            <h1>Dashboard Admin</h1>
+            <button class="btn btn-primary" onclick="showAddClientModal()">
+                <i class="plus-icon"></i> Tambah Data Klien
+            </button>
+        </div>
+
+        <!-- Statistics Cards -->
+        <div class="stats-grid">
+            <div class="stat-card" data-aos="fade-up">
+                <h3>Total Pesan</h3>
+                <p id="totalMessages">0</p>
+            </div>
+            <div class="stat-card" data-aos="fade-up" data-aos-delay="100">
+                <h3>Total Order</h3>
+                <p id="totalOrders">0</p>
+            </div>
+            <div class="stat-card" data-aos="fade-up" data-aos-delay="200">
+                <h3>Klien Aktif</h3>
+                <p id="activeClients">0</p>
+            </div>
+        </div>
+
+        <!-- Client Table -->
+        <div class="table-responsive" data-aos="fade-up">
+            <table class="client-table">
+                <thead>
+                    <tr>
+                        <th>Nama</th>
+                        <th>Email</th>
+                        <th>Layanan</th>
+                        <th>Tanggal</th>
+                        <th>Status</th>
+                        <th>Catatan</th>
+                        <th>Aksi</th>
+                    </tr>
+                </thead>
+                <tbody id="clientTableBody">
+                    <!-- Data will be populated by JavaScript -->
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- Add/Edit Client Modal -->
+    <div id="clientModal" class="modal">
+        <div class="modal-content">
+            <h2 id="modalTitle">Tambah Data Klien</h2>
+            <form id="clientForm">
+                <input type="hidden" id="clientId">
+                <div class="form-group">
+                    <label for="name">Nama</label>
+                    <input type="text" id="name" required>
+                </div>
+                <div class="form-group">
+                    <label for="email">Email</label>
+                    <input type="email" id="email" required>
+                </div>
+                <div class="form-group">
+                    <label for="service">Layanan</label>
+                    <select id="service" required>
+                        <option value="AI Development">AI Development</option>
+                        <option value="Web & App Development">Web & App Development</option>
+                        <option value="Custom Software">Custom Software</option>
+                        <option value="Maintenance & Automation">Maintenance & Automation</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label for="status">Status</label>
+                    <select id="status" required>
+                        <option value="active">Aktif</option>
+                        <option value="pending">Pending</option>
+                        <option value="completed">Selesai</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label for="notes">Catatan</label>
+                    <textarea id="notes" rows="4"></textarea>
+                </div>
+                <div class="modal-buttons">
+                    <button type="submit" class="btn btn-primary">Simpan</button>
+                    <button type="button" class="btn btn-danger" onclick="hideClientModal()">Batal</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Confirmation Modal -->
+    <div id="confirmationModal" class="modal">
+        <div class="modal-content">
+            <h2>Konfirmasi</h2>
+            <p id="confirmationMessage"></p>
+            <div class="modal-buttons">
+                <button id="confirmButton" class="btn btn-danger">Ya, Hapus</button>
+                <button onclick="hideConfirmationModal()" class="btn">Batal</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Firebase -->
+    <script src="https://www.gstatic.com/firebasejs/9.x.x/firebase-app.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.x.x/firebase-auth.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.x.x/firebase-firestore.js"></script>
+    
+    <!-- Custom JS -->
+    <script src="firebase.js"></script>
+    <script src="script.js"></script>
+    
+    <script>
+        // Initialize dashboard
+        document.addEventListener('DOMContentLoaded', function() {
+            // Initialize AOS
+            AOS.init({
+                duration: 800,
+                once: true
+            });
+            
+            // Start real-time listener for clients
+            window.codenesia.initializeClientListener(updateDashboard);
+            
+            // Set up form submission handler
+            document.getElementById('clientForm').addEventListener('submit', handleClientFormSubmit);
+        });
+
+        function updateDashboard(clients) {
+            // Update statistics
+            document.getElementById('totalMessages').textContent = clients.length;
+            document.getElementById('activeClients').textContent = 
+                clients.filter(client => client.status === 'active').length;
+            document.getElementById('totalOrders').textContent = 
+                clients.filter(client => ['active', 'completed'].includes(client.status)).length;
+
+            // Update table
+            const tableBody = document.getElementById('clientTableBody');
+            tableBody.innerHTML = '';
+
+            clients.forEach(client => {
+                const row = document.createElement('tr');
+                row.innerHTML = `
+                    <td>${client.name}</td>
+                    <td>${client.email}</td>
+                    <td>${client.service}</td>
+                    <td>${new Date(client.createdAt?.seconds * 1000).toLocaleDateString()}</td>
+                    <td><span class="status-badge ${client.status}">${client.status}</span></td>
+                    <td>${client.notes || '-'}</td>
+                    <td>
+                        <button class="btn btn-sm btn-primary" onclick="editClient('${client.id}')">Edit</button>
+                        <button class="btn btn-sm btn-danger" onclick="confirmDelete('${client.id}')">Hapus</button>
+                    </td>
+                `;
+                tableBody.appendChild(row);
+            });
+        }
+
+        async function handleClientFormSubmit(event) {
+            event.preventDefault();
+            
+            const clientData = {
+                name: document.getElementById('name').value,
+                email: document.getElementById('email').value,
+                service: document.getElementById('service').value,
+                status: document.getElementById('status').value,
+                notes: document.getElementById('notes').value
+            };
+
+            const clientId = document.getElementById('clientId').value;
+
+            try {
+                if (clientId) {
+                    await window.codenesia.updateClient(clientId, clientData);
+                } else {
+                    await window.codenesia.addClient(clientData);
+                }
+                hideClientModal();
+            } catch (error) {
+                alert(error.message);
+            }
+        }
+
+        function showAddClientModal() {
+            document.getElementById('modalTitle').textContent = 'Tambah Data Klien';
+            document.getElementById('clientId').value = '';
+            document.getElementById('clientForm').reset();
+            document.getElementById('clientModal').style.display = 'block';
+        }
+
+        function hideClientModal() {
+            document.getElementById('clientModal').style.display = 'none';
+        }
+
+        function editClient(clientId) {
+            // Implementation for editing client
+            // This would typically populate the modal with client data
+            document.getElementById('modalTitle').textContent = 'Edit Data Klien';
+            document.getElementById('clientId').value = clientId;
+            // Fetch and populate client data
+            document.getElementById('clientModal').style.display = 'block';
+        }
+
+        function confirmDelete(clientId) {
+            document.getElementById('confirmationMessage').textContent = 
+                'Apakah Anda yakin ingin menghapus data klien ini?';
+            document.getElementById('confirmButton').onclick = () => deleteClient(clientId);
+            document.getElementById('confirmationModal').style.display = 'block';
+        }
+
+        async function deleteClient(clientId) {
+            try {
+                await window.codenesia.deleteClient(clientId);
+                hideConfirmationModal();
+            } catch (error) {
+                alert(error.message);
+            }
+        }
+
+        function hideConfirmationModal() {
+            document.getElementById('confirmationModal').style.display = 'none';
+        }
+    </script>
+</body>
+</html>
